@@ -1,4 +1,4 @@
-const API = "http://127.0.0.1:9000";
+const API = "https://healthcare-agent-sl.onrender.com";
 let user = null;
 
 // Emergency Tips Data
