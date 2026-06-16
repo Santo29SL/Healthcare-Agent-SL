@@ -38,8 +38,23 @@ class GraphState(TypedDict):
 async def mcp_call(state: GraphState) -> GraphState:
     """Calls the MCP server with the current graph state and updates the graph state with the response"""
     
-    with open("config_mcp.json", "r") as f:
-        config = json.load(f)
+    # Resolve absolute paths dynamically to support both local and remote deployment (e.g. Render)
+    import sys
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.abspath(os.path.join(current_dir, "..", "..", ".."))
+    pubmed_server_path = os.path.join(project_root, "PubMed-MCP-Server", "pubmed_server.py")
+    
+    config = {
+        "mcpServers": {
+            "pubmed": {
+                "command": sys.executable,
+                "args": [pubmed_server_path],
+                "env": {},
+                "disabled": False,
+                "autoApprove": []
+            }
+        }
+    }
   
     client = MCPClient.from_dict(config)
     mcp_agent = MCPAgent(model, client=client, max_steps=50)
