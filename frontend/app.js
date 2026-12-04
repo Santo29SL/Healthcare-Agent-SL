@@ -37,20 +37,28 @@ function checkSession() {
 async function handleLogin() {
     const email = document.getElementById('lEmail').value;
     const password = document.getElementById('lPass').value;
-    const res = await fetch(`${API}/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email, password: password })
-    });
-    if (res.ok) {
-        const data = await res.json();
-        // Save session locally
-        localStorage.setItem('agentic_session', JSON.stringify({
-            user: data,
-            timestamp: new Date().getTime()
-        }));
-        triggerLoader(() => setupApp(data));
-    } else { alert("Login failed"); }
+    try {
+        const res = await fetch(`${API}/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email, password: password })
+        });
+        if (res.ok) {
+            const data = await res.json();
+            // Save session locally
+            localStorage.setItem('agentic_session', JSON.stringify({
+                user: data,
+                timestamp: new Date().getTime()
+            }));
+            triggerLoader(() => setupApp(data));
+        } else {
+            const err = await res.json().catch(() => ({}));
+            alert(err.detail || "Login failed");
+        }
+    } catch (error) {
+        console.error("Login error:", error);
+        alert("Unable to reach server. Please try again in a moment.");
+    }
 }
 
 async function handleSignup() {
@@ -70,8 +78,14 @@ async function handleSignup() {
         if (response.ok) {
             alert("Registration Successful!");
             toggleAuth('login');
+        } else {
+            const err = await response.json().catch(() => ({}));
+            alert(err.detail || "Signup failed");
         }
-    } catch (error) { console.error("Signup error:", error); }
+    } catch (error) {
+        console.error("Signup error:", error);
+        alert("Unable to reach server. Please try again in a moment.");
+    }
 }
 
 function triggerLoader(callback) {
@@ -99,35 +113,51 @@ function startTipRotation() {
 async function runTriage() {
     const symptomText = document.getElementById('symptomText').value;
     if (!symptomText) return;
-    const res = await fetch(`${API}/triage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: user.id, query: symptomText })
-    });
-    const data = await res.json();
-    document.getElementById('emergencyTips').classList.add('hidden'); // Hide tips on results
-    const box = document.getElementById('triageResult');
-    box.classList.remove('hidden');
-    const isHigh = data.risk_level.toLowerCase().includes('high');
-    box.className = `mt-8 p-8 rounded-[2rem] border-l-[15px] flex justify-between items-center ${isHigh ? 'bg-[#fce8e6] border-[#d32f2f]' : 'bg-[#e8f0fe] border-[#1a73e8]'}`;
-    document.getElementById('riskTitle').innerHTML = `<span class="text-[10px] block opacity-50 uppercase tracking-widest">Clinical Risk Analysis:</span> ${data.risk_level.toUpperCase()}`;
-    document.getElementById('riskAdvice').innerText = data.advice;
-    document.getElementById('resultActions').innerHTML = `<button onclick="loadDoctors()" class="bg-[#202124] text-white px-8 py-3 rounded-xl font-black">CLINICS</button><button onclick="openPopup('chatPopup')" class="bg-[#0b57d0] text-white px-8 py-3 rounded-xl font-black">AI AGENT</button>`;
+    try {
+        const res = await fetch(`${API}/triage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: user.id, query: symptomText })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        document.getElementById('emergencyTips').classList.add('hidden'); // Hide tips on results
+        const box = document.getElementById('triageResult');
+        box.classList.remove('hidden');
+        const isHigh = data.risk_level.toLowerCase().includes('high');
+        box.className = `mt-8 p-8 rounded-[2rem] border-l-[15px] flex justify-between items-center ${isHigh ? 'bg-[#fce8e6] border-[#d32f2f]' : 'bg-[#e8f0fe] border-[#1a73e8]'}`;
+        document.getElementById('riskTitle').innerHTML = `<span class="text-[10px] block opacity-50 uppercase tracking-widest">Clinical Risk Analysis:</span> ${data.risk_level.toUpperCase()}`;
+        document.getElementById('riskAdvice').innerText = data.advice;
+        document.getElementById('resultActions').innerHTML = `<button onclick="loadDoctors()" class="bg-[#202124] text-white px-8 py-3 rounded-xl font-black">CLINICS</button><button onclick="openPopup('chatPopup')" class="bg-[#0b57d0] text-white px-8 py-3 rounded-xl font-black">AI AGENT</button>`;
+    } catch (error) {
+        console.error("Triage error:", error);
+        alert("Unable to analyze symptoms right now. Please try again.");
+    }
 }
 
 async function sendChat() {
-    const q = chatInput.value; if (!q) return;
+    const inputEl = document.getElementById('chatInput');
+    const q = inputEl ? inputEl.value : '';
+    if (!q) return;
     const box = document.getElementById('chatMessages');
     box.innerHTML += `<div class="flex justify-end"><div class="bg-[#0b57d0] text-white p-4 rounded-2xl shadow-sm">${q}</div></div>`;
     const loadId = "load_" + Date.now();
     // Center-aligned Loading with Cyclic Dots
     box.innerHTML += `<div id="${loadId}" class="flex justify-center w-full py-6"><div class="bg-white border border-[#dfe1e5] px-6 py-3 rounded-full text-sm font-medium text-[#444746] flex items-center gap-2 shadow-sm">Gathering resources from PubMed MCP server<span class="cyclic-dots"></span></div></div>`;
-    chatInput.value = ''; box.scrollTop = box.scrollHeight;
-    const res = await fetch(`${API}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: user.id, query: q }) });
-    const data = await res.json();
-    document.getElementById(loadId).remove();
-    const parts = data.response.split('\n\n');
-    box.innerHTML += `<div class="space-y-4"><div class="pubmed-box"><b>VERIFIED LITERATURE:</b> ${parts[0]}</div><div class="ai-box"><b>CLINICAL INSIGHT:</b> <ul>${parts.slice(1).join('\n\n').split('\n').filter(p => p.trim()).map(p => `<li>• ${p.replace(/^[•\-\d.]+\s*/, '')}</li>`).join('')}</ul></div></div>`;
+    inputEl.value = '';
+    box.scrollTop = box.scrollHeight;
+    try {
+        const res = await fetch(`${API}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: user.id, query: q }) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        document.getElementById(loadId)?.remove();
+        const parts = (data.response || '').split('\n\n');
+        box.innerHTML += `<div class="space-y-4"><div class="pubmed-box"><b>VERIFIED LITERATURE:</b> ${parts[0]}</div><div class="ai-box"><b>CLINICAL INSIGHT:</b> <ul>${parts.slice(1).join('\n\n').split('\n').filter(p => p.trim()).map(p => `<li>• ${p.replace(/^[•\-\d.]+\s*/, '')}</li>`).join('')}</ul></div></div>`;
+    } catch (error) {
+        console.error("Chat error:", error);
+        document.getElementById(loadId)?.remove();
+        box.innerHTML += `<div class="p-4 rounded-2xl bg-[#fce8e6] text-[#d32f2f] text-sm font-medium">Unable to get response from AI specialist. Please try again.</div>`;
+    }
     box.scrollTop = box.scrollHeight;
 }
 
@@ -187,6 +217,11 @@ function setupApp(data) {
     document.getElementById('appViews').classList.remove('hidden');
     document.getElementById('navName').innerText = user.name;
     fetchPubMedTrending();
+}
+
+function showView() {
+    document.getElementById('triageResult')?.classList.add('hidden');
+    document.getElementById('emergencyTips')?.classList.remove('hidden');
 }
 
 function logout() { localStorage.removeItem('agentic_session'); location.reload(); }
