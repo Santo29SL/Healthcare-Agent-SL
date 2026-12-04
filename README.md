@@ -24,7 +24,7 @@ AgenticHealthAI is a full-stack AI healthcare triage and clinical decision-suppo
 - **User Authentication & Session Management**: Registration and login with BCrypt password hashing (`backend/app/users.py`) and 15-minute client-side session persistence (`localStorage`).
 - **Medical Profile Management**: Stores and updates each user's blood group and allergies (`backend/app/medical_profile_user.py`).
 - **Rule-Based Symptom Triage**: Detects high-risk emergency symptoms with negation and severity-window checking (`backend/app/triagent.py`), classifying queries into `low`, `high`, or `moderate - high` risk.
-- **AI Medical Specialist with PubMed MCP Integration**: Uses LangGraph (`InMemorySaver` per `user_id`), Groq (`llama-3.3-70b-versatile`), and `mcp-use` to query `PubMed-MCP-Server` over `stdio` for peer-reviewed literature before synthesizing a structured clinical summary (`backend/app/agents/agent.py`).
+- **AI Medical Specialist with PubMed MCP Integration**: Uses LangGraph (`InMemorySaver` per `user_id`), Groq (`openai/gpt-oss-120b`, configurable via `GROQ_MODEL`), and `mcp-use` to query `PubMed-MCP-Server` over `stdio` for peer-reviewed literature before synthesizing a structured clinical summary (`backend/app/agents/agent.py`).
 - **Nearby Clinic / Doctor Discovery**: Uses browser geolocation and the Haversine distance formula (`backend/app/doctorconnect.py`) to return the 5 nearest doctors/clinics from MySQL.
 - **Conversation History**: Persists user and assistant chat messages in MySQL (`backend/app/store_conversation.py`) and displays recent user queries in the UI.
 - **Live Feeds & Safety UX**: Displays rotating WHO RSS headlines on the auth screen, trending PubMed research cards on the dashboard, rotating emergency first-aid tips, and a quick-dial emergency button.
@@ -54,7 +54,7 @@ AgenticHealthAI is a full-stack AI healthcare triage and clinical decision-suppo
 2. `await agent.get_response_async(query, user_id=str(user_id))` invokes the compiled LangGraph `StateGraph` using `thread_id = str(user_id)` so multi-turn memory is preserved in `InMemorySaver`.
 3. Inside the `mcp_call` node:
    - `agent.py` resolves `PubMed-MCP-Server/pubmed_server.py` and launches it as an MCP `stdio` subprocess via `MCPClient.from_dict(...)`.
-   - `MCPAgent` (backed by Groq `llama-3.3-70b-versatile`) calls PubMed MCP tools (`search_pubmed_key_words`, `search_pubmed_advanced`, `get_pubmed_article_metadata`, `download_pubmed_pdf`), which query NCBI E-utilities (`pubmed_web_search.py`).
+   - `MCPAgent` (backed by Groq `openai/gpt-oss-120b`) calls PubMed MCP tools (`search_pubmed_key_words`, `search_pubmed_advanced`, `get_pubmed_article_metadata`, `download_pubmed_pdf`), which query NCBI E-utilities (`pubmed_web_search.py`).
    - The `finally` block calls `await client.close_all_sessions()` so the subprocess exits cleanly after each request.
    - The retrieved literature and conversation context are passed to `llm.ainvoke(...)` to produce a structured clinical perspective (summary, clinical interpretation, possible causes, non-diagnostic next steps, and medical disclaimer).
 4. `main.py` guarantees a `\n\n` separator between the literature section and clinical interpretation, saves the assistant response to `conversations`, and returns `{"response": ...}`.
@@ -107,7 +107,7 @@ Healthcare-Agent1/
 
 - **Frontend**: HTML5, CSS3, Vanilla JavaScript, Tailwind CSS (CDN), Font Awesome
 - **Backend**: Python 3.11, FastAPI, Uvicorn, Pydantic
-- **AI & Orchestration**: LangGraph, LangChain Core, `langchain-groq` (`llama-3.3-70b-versatile`), `mcp-use`, `mcp` (FastMCP)
+- **AI & Orchestration**: LangGraph, LangChain Core, `langchain-groq` (`openai/gpt-oss-120b`), `mcp-use`, `mcp` (FastMCP)
 - **Database & Security**: MySQL 8 (`mysql-connector-python`), BCrypt (`bcrypt`), `python-dotenv`
 - **External APIs**: NCBI PubMed E-utilities, WHO RSS Feed (via rss2json), Browser Geolocation API
 
